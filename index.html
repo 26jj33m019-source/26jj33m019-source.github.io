@@ -11,71 +11,58 @@
 <body><main class="app">
 <div class="top"><div class="brand">🌱 ECO <span>DRIVE</span></div><div class="stats"><div class="stat"><small>이번 주행 점수</small><b id="runScore">0</b></div><div class="stat"><small>누적 점수</small><b id="totalScore">0</b></div></div></div>
 <div style="margin-top:12px;color:#c5e6d7;font-weight:700">엔딩까지 <span id="left">10,000</span>점 남았어요!</div><div class="progress"><div class="bar" id="bar"></div></div>
-<div class="gamebox"><canvas id="game" width="900" height="560"></canvas><div class="overlay" id="overlay"><div class="panel"><h1>🌍 에코 드라이브</h1><p>자동차를 운전하며 도로와 주변의 쓰레기를 주워 보세요!<br>쓰레기를 주울 때마다 10~100점이 랜덤으로 쌓이고, 누적 <b>10,000점</b>을 달성하면 지구를 구한 엔딩을 볼 수 있어요.</p><p>⌨️ 방향키 또는 WASD로 이동<br>모바일은 아래 방향 버튼 사용</p><button class="btn" id="start">운전 시작하기</button></div></div></div>
+<div class="gamebox"><canvas id="game" width="900" height="560"></canvas><div class="overlay" id="overlay"><div class="panel"><h1>🌍 에코 드라이브</h1><p>자동차를 운전하며 도로와 주변의 쓰레기를 주워 보세요!<br>쓰레기를 주울 때마다 10~100점이 랜덤으로 쌓이고, 누적 <b>10,000점</b>을 달성하면 지구를 구한 엔딩을 볼 수 있어요.</p><p>⌨️ ← → 조향 · ↑ 가속 · ↓ 감속<br>모바일은 아래 방향 버튼 사용</p><button class="btn" id="start">운전 시작하기</button></div></div></div>
 <div class="music"><div><b>🎵 드라이브 배경음악</b><div class="music-note">운전 시작하기를 누르면 선택한 유튜브 음악이 재생돼요.</div></div><iframe id="musicPlayer" title="유튜브 배경음악" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div><div class="mobile"><button data-dir="up">▲</button></div><div class="mobile"><button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button></div>
-<div class="hint"><span>🚗 자동차를 움직여 반짝이는 쓰레기를 모으세요.</span><span>🧹 쓰레기마다 10~100점 랜덤 획득 · 누적 점수는 저장됩니다.</span></div>
+<div class="hint"><span>🚗 ← → 조향 · ↑ 가속 · ↓ 감속</span><span>🧹 쓰레기마다 10~100점 랜덤 획득 · 누적 점수는 저장됩니다.</span></div>
 </main>
 <script>
-const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
-const W=900,H=560,goal=10000;
-let car={x:450,y:280,a:-Math.PI/2},items=[],obstacles=[{x:130,y:125,r:25,type:'🪨'},{x:270,y:470,r:24,type:'🛢️'},{x:650,y:105,r:25,type:'🪵'},{x:760,y:300,r:26,type:'🚧'},{x:620,y:455,r:24,type:'🪨'},{x:185,y:355,r:24,type:'🚧'},{x:790,y:490,r:25,type:'🪵'},{x:95,y:220,r:22,type:'🛢️'}],run=0,total=Number(localStorage.getItem('ecoDriveTotal')||0),keys={},active=false,ended=false,last=0,spawn=0;
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),W=900,H=560,goal=10000;
 const scoreEl=document.getElementById('runScore'),totalEl=document.getElementById('totalScore'),leftEl=document.getElementById('left'),bar=document.getElementById('bar'),overlay=document.getElementById('overlay');
+let car={x:0},items=[],obstacles=[],run=0,total=Number(localStorage.getItem('ecoDriveTotal')||0),keys={},active=false,last=0,roadOffset=0,speed=0.42,shake=0;
 function hud(){scoreEl.textContent=run.toLocaleString();totalEl.textContent=total.toLocaleString();leftEl.textContent=Math.max(0,goal-total).toLocaleString();bar.style.width=Math.min(100,total/goal*100)+'%'}
-function spawnItem(){const pad=35;items.push({x:pad+Math.random()*(W-pad*2),y:pad+Math.random()*(H-pad*2),type:['🧴','🥫','📄','🥡','🧃'][Math.floor(Math.random()*5)],bob:Math.random()*6.28})}
-for(let i=0;i<18;i++)spawnItem();
+function spawnItem(){items.push({lane:(Math.floor(Math.random()*5)-2)*.34,z:850+Math.random()*250,type:['🧴','🥫','📄','🥡','🧃'][Math.floor(Math.random()*5)]})}
+function spawnObstacle(){obstacles.push({lane:(Math.floor(Math.random()*5)-2)*.34,z:1050+Math.random()*250,type:['🪨','🛢️','🪵','🚧'][Math.floor(Math.random()*4)]})}
+for(let i=0;i<12;i++)spawnItem();for(let i=0;i<7;i++)spawnObstacle();
 function roundRect(x,y,w,h,r,fill,stroke){ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.stroke()}}
+function project(lane,z){const p=Math.max(0,1-z/1100),y=120+p*p*440,half=55+p*390;return {x:450+lane*half,y,scale:.18+p*1.15,half}}
 function drawWorld(t){
-const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#8bd8e8');sky.addColorStop(.52,'#b8e3c2');sky.addColorStop(1,'#6da878');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
-// distant skyline and hills
-ctx.fillStyle='#77b68c';ctx.beginPath();ctx.moveTo(0,180);ctx.quadraticCurveTo(180,75,360,180);ctx.quadraticCurveTo(610,55,900,170);ctx.lineTo(900,560);ctx.lineTo(0,560);ctx.fill();
-for(let i=0;i<12;i++){let x=i*86-15,h=55+(i*37)%75;ctx.fillStyle=i%2?'#6b9b91':'#739f98';roundRect(x,145-h,54,h,5,ctx.fillStyle);ctx.fillStyle='#d8edc8';for(let j=0;j<3;j++)for(let k=0;k<2;k++)ctx.fillRect(x+10+j*13,155-h+k*19,5,7)}
-// grass park
-ctx.fillStyle='#39845b';ctx.fillRect(0,0,W,H);
-ctx.fillStyle='#6cac70';for(let i=0;i<55;i++){let x=(i*137)%W,y=(i*83)%H;if((x>300&&x<600)||(y>130&&y<430))continue;ctx.beginPath();ctx.arc(x,y,18+(i%3)*4,0,Math.PI*2);ctx.fill()}
-// roads with curbs and asphalt
-ctx.fillStyle='#d5d2bd';ctx.fillRect(0,145,W,270);ctx.fillRect(315,0,270,H);
-ctx.fillStyle='#333e43';ctx.fillRect(0,153,W,254);ctx.fillRect(323,0,254,H);
-ctx.fillStyle='#46545a';ctx.fillRect(0,160,W,240);ctx.fillRect(330,0,240,H);
-// subtle asphalt texture
-for(let i=0;i<100;i++){ctx.fillStyle=i%2?'#ffffff0b':'#07151b12';ctx.fillRect((i*97)%W,(i*53)%H,2,2)}
-ctx.strokeStyle='#f7e8a4';ctx.lineWidth=5;ctx.setLineDash([34,28]);ctx.beginPath();ctx.moveTo(0,280);ctx.lineTo(W,280);ctx.moveTo(450,0);ctx.lineTo(450,H);ctx.stroke();ctx.setLineDash([]);
-ctx.strokeStyle='#d9e4d8';ctx.lineWidth=3;ctx.setLineDash([12,15]);ctx.beginPath();ctx.moveTo(0,166);ctx.lineTo(W,166);ctx.moveTo(0,394);ctx.lineTo(W,394);ctx.moveTo(334,0);ctx.lineTo(334,H);ctx.moveTo(566,0);ctx.lineTo(566,H);ctx.stroke();ctx.setLineDash([]);
-// street trees, shrubs and park details
-for(let x=25;x<W;x+=95){for(let y of [65,490]){ctx.fillStyle='#77563b';ctx.fillRect(x-5,y-3,10,27);ctx.fillStyle='#1d6847';ctx.beginPath();ctx.arc(x,y-10,23,0,Math.PI*2);ctx.fill();ctx.fillStyle='#398c58';ctx.beginPath();ctx.arc(x-9,y-20,14,0,Math.PI*2);ctx.fill()}}
-obstacles.forEach(o=>{ctx.save();ctx.translate(o.x,o.y);ctx.fillStyle='#10231e55';ctx.beginPath();ctx.ellipse(3,13,o.r+9,o.r*.62,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ffffff22';ctx.beginPath();ctx.arc(-3,-4,o.r+7,0,Math.PI*2);ctx.fill();ctx.font='36px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(o.type,0,0);ctx.restore()});
-items.forEach(it=>{ctx.save();ctx.translate(it.x,it.y+Math.sin(t/250+it.bob)*5);ctx.shadowColor='#fff3a1';ctx.shadowBlur=17;ctx.fillStyle='#fff5b8';ctx.beginPath();ctx.arc(0,0,20,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.font='25px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(it.type,0,1);ctx.restore()});
-// detailed car with shadow, body, windows and lights
-ctx.save();ctx.translate(car.x,car.y);ctx.rotate(car.a);ctx.fillStyle='#071b1866';ctx.beginPath();ctx.ellipse(2,7,31,21,0,0,Math.PI*2);ctx.fill();
-ctx.fillStyle='#101a20';roundRect(-23,-18,12,9,3,ctx.fillStyle);roundRect(12,-18,12,9,3,ctx.fillStyle);roundRect(-23,9,12,9,3,ctx.fillStyle);roundRect(12,9,12,9,3,ctx.fillStyle);
-const body=ctx.createLinearGradient(0,-18,0,18);body.addColorStop(0,'#b9ffe0');body.addColorStop(.45,'#42d88b');body.addColorStop(1,'#138b62');roundRect(-28,-16,56,32,10,body,'#d4ffdf');
-roundRect(-13,-12,25,24,6,'#174b50','#a4e6d0');ctx.fillStyle='#b8f4ee';ctx.fillRect(-9,-9,17,7);ctx.fillStyle='#153a42';ctx.fillRect(-9,1,17,7);
-ctx.fillStyle='#fff4b0';ctx.fillRect(24,-11,4,7);ctx.fillRect(24,4,4,7);ctx.fillStyle='#ff6b62';ctx.fillRect(-28,-11,4,7);ctx.fillRect(-28,4,4,7);ctx.restore();
-// premium mini HUD on the road
-ctx.fillStyle='#082c2dcc';roundRect(18,18,250,42,12,ctx.fillStyle,'#ffffff33');ctx.fillStyle='#eafff0';ctx.font='bold 15px system-ui';ctx.fillText('ECO CITY  /  CLEAN DRIVE',32,44);
-ctx.fillStyle='#ffffffbb';ctx.font='12px system-ui';ctx.fillText('COLLECT • AVOID • RESTORE',W-205,H-18);
+const sky=ctx.createLinearGradient(0,0,0,560);sky.addColorStop(0,'#70c6ed');sky.addColorStop(.55,'#d2f0d7');sky.addColorStop(1,'#4b9b68');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ctx.fillStyle='#fff0a8';ctx.beginPath();ctx.arc(735,88,42,0,Math.PI*2);ctx.fill();
+ctx.fillStyle='#579d72';for(let i=0;i<12;i++){let x=i*90-20;ctx.beginPath();ctx.moveTo(x,210);ctx.lineTo(x+45,105+(i%3)*24);ctx.lineTo(x+100,210);ctx.fill()}
+for(let i=0;i<13;i++){let x=i*85-25;let h=65+(i*31)%65;ctx.fillStyle=i%2?'#719b9a':'#648b91';ctx.fillRect(x,190-h,48,h);ctx.fillStyle='#d8edc8';for(let k=0;k<3;k++)ctx.fillRect(x+9+k*13,200-h,5,8)}
+ctx.fillStyle='#398653';ctx.fillRect(0,205,W,355);
+// perspective road shoulders and asphalt
+ctx.beginPath();ctx.moveTo(390,120);ctx.lineTo(510,120);ctx.lineTo(900,560);ctx.lineTo(0,560);ctx.closePath();ctx.fillStyle='#d8d2b8';ctx.fill();
+ctx.beginPath();ctx.moveTo(398,120);ctx.lineTo(502,120);ctx.lineTo(870,560);ctx.lineTo(30,560);ctx.closePath();ctx.fillStyle='#354149';ctx.fill();
+ctx.beginPath();ctx.moveTo(403,120);ctx.lineTo(497,120);ctx.lineTo(850,560);ctx.lineTo(50,560);ctx.closePath();ctx.fillStyle='#46535b';ctx.fill();
+// animated lane markings
+for(let i=0;i<12;i++){let z=((i*105+roadOffset)%1100);let p=project(0,z);let width=2+p.scale*2;ctx.fillStyle='#f8e8a5';for(let lane of [-.34,.34]){let q=project(lane,z);ctx.fillRect(q.x-width/2,p.y,width,Math.max(3,p.scale*22))}}
+// roadside trees with depth
+for(let i=0;i<18;i++){let z=((i*83+roadOffset*.7)%1100);let p=project(1.45,z);let s=p.scale;for(let side of [-1,1]){let x=450+side*(p.half+28*s);ctx.fillStyle='#77543a';ctx.fillRect(x-4*s,p.y-25*s,8*s,28*s);ctx.fillStyle='#176342';ctx.beginPath();ctx.arc(x,p.y-34*s,19*s,0,Math.PI*2);ctx.fill();ctx.fillStyle='#3b995b';ctx.beginPath();ctx.arc(x-7*s,p.y-42*s,11*s,0,Math.PI*2);ctx.fill()}}
+const drawObjects=(arr)=>arr.slice().sort((a,b)=>b.z-a.z).forEach(o=>{const p=project(o.lane,o.z);ctx.save();ctx.translate(p.x,p.y);ctx.scale(p.scale,p.scale);ctx.fillStyle='#10231e66';ctx.beginPath();ctx.ellipse(0,9,22,8,0,0,Math.PI*2);ctx.fill();ctx.font='31px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(o.type,0,-5);ctx.restore()});
+drawObjects(obstacles);drawObjects(items);
+// chase camera car, fixed near bottom while world flows toward camera
+ctx.save();ctx.translate(450+car.x*285,470);ctx.rotate(-car.x*.12);ctx.fillStyle='#071b1877';ctx.beginPath();ctx.ellipse(0,26,58,20,0,0,Math.PI*2);ctx.fill();
+ctx.fillStyle='#111a20';roundRect(-48,-32,15,23,5,ctx.fillStyle);roundRect(33,-32,15,23,5,ctx.fillStyle);roundRect(-48,19,15,23,5,ctx.fillStyle);roundRect(33,19,15,23,5,ctx.fillStyle);
+const body=ctx.createLinearGradient(0,-45,0,43);body.addColorStop(0,'#c4ffe4');body.addColorStop(.48,'#36d58a');body.addColorStop(1,'#08744e');roundRect(-43,-48,86,96,19,body,'#d8ffea');
+roundRect(-28,-30,56,57,13,'#174c55','#b5f0df');ctx.fillStyle='#b8f4ee';roundRect(-21,-24,42,18,7,'#b8f4ee');roundRect(-21,0,42,17,7,'#153a42');
+ctx.fillStyle='#fff4b0';roundRect(-35,-46,14,7,3,'#fff4b0');roundRect(21,-46,14,7,3,'#fff4b0');ctx.fillStyle='#ff6b62';roundRect(-35,39,14,6,3,'#ff6b62');roundRect(21,39,14,6,3,'#ff6b62');ctx.restore();
+// cockpit-style HUD
+ctx.fillStyle='#082c2dcc';roundRect(18,18,260,54,13,ctx.fillStyle,'#ffffff44');ctx.fillStyle='#eafff0';ctx.font='bold 15px system-ui';ctx.fillText('ECO DRIVE  /  CHASE CAM',34,41);ctx.font='12px system-ui';ctx.fillStyle='#bcebd1';ctx.fillText('SPEED  '+Math.round(90+speed*80)+' KM/H',34,59);
+ctx.fillStyle='#082c2dcc';roundRect(730,18,150,48,12,ctx.fillStyle,'#ffffff44');ctx.fillStyle='#fff';ctx.font='bold 13px system-ui';ctx.fillText('ROAD VIEW  •  3D',746,47);
 }
-function update(dt){const oldX=car.x,oldY=car.y;const speed=dt*.19,turn=dt*.0032;if(keys.ArrowLeft||keys.a)car.a-=turn;if(keys.ArrowRight||keys.d)car.a+=turn;let dir=0;if(keys.ArrowUp||keys.w)dir=1;if(keys.ArrowDown||keys.s)dir=-.65;if(dir){car.x+=Math.cos(car.a)*speed*dir;car.y+=Math.sin(car.a)*speed*dir}car.x=Math.max(22,Math.min(W-22,car.x));car.y=Math.max(22,Math.min(H-22,car.y));
-if(obstacles.some(o=>Math.hypot(car.x-o.x,car.y-o.y)<o.r+19)){car.x=oldX;car.y=oldY;}
-for(let i=items.length-1;i>=0;i--){let it=items[i];if(Math.hypot(car.x-it.x,car.y-it.y)<29){items.splice(i,1);const earned=10+Math.floor(Math.random()*91);run+=earned;total+=earned;localStorage.setItem('ecoDriveTotal',total);spawnItem();hud();if(total>=goal){finish();return}}}}
-function loop(t){if(!active)return;let dt=Math.min(40,t-last||16);last=t;update(dt);drawWorld(t);requestAnimationFrame(loop)}
-function drawCleanNature(){
-ctx.clearRect(0,0,W,H);
-// 밝고 깨끗해진 자연환경 엔딩 장면
-const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#78d8f2');sky.addColorStop(1,'#e3f8d7');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
-ctx.fillStyle='#fff2a6';ctx.beginPath();ctx.arc(735,105,48,0,Math.PI*2);ctx.fill();
-ctx.fillStyle='#72bd70';ctx.beginPath();ctx.moveTo(0,330);ctx.quadraticCurveTo(170,145,350,330);ctx.quadraticCurveTo(560,120,760,315);ctx.quadraticCurveTo(840,240,900,300);ctx.lineTo(900,560);ctx.lineTo(0,560);ctx.fill();
-ctx.fillStyle='#399b68';ctx.beginPath();ctx.moveTo(0,390);ctx.quadraticCurveTo(210,260,420,390);ctx.quadraticCurveTo(650,500,900,340);ctx.lineTo(900,560);ctx.lineTo(0,560);ctx.fill();
-ctx.fillStyle='#65cde0';ctx.beginPath();ctx.moveTo(0,470);ctx.quadraticCurveTo(210,390,390,470);ctx.quadraticCurveTo(600,560,900,430);ctx.lineTo(900,560);ctx.lineTo(0,560);ctx.fill();
-for(let x=55;x<900;x+=115){let y=330+(x%3)*22;ctx.fillStyle='#79553a';ctx.fillRect(x-7,y,14,55);ctx.fillStyle='#23834d';ctx.beginPath();ctx.arc(x,y-8,31,0,Math.PI*2);ctx.fill();ctx.fillStyle='#48a95c';ctx.beginPath();ctx.arc(x-13,y-20,17,0,Math.PI*2);ctx.fill()}
-for(let i=0;i<34;i++){let x=(i*83+23)%900,y=440+(i*37)%105;ctx.fillStyle=i%2?'#fff3a6':'#f8a6c5';ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill()}
-ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.beginPath();ctx.arc(150,115,18,Math.PI,Math.PI*2);ctx.arc(185,115,23,Math.PI,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(300,85,14,Math.PI,Math.PI*2);ctx.arc(327,85,18,Math.PI,Math.PI*2);ctx.stroke();
-ctx.fillStyle='#ffffffcc';ctx.font='bold 28px sans-serif';ctx.textAlign='center';ctx.fillText('A CLEANER, GREENER EARTH!',450,48);
-}
-function finish(){active=false;ended=true;drawCleanNature();overlay.innerHTML='<div class="panel"><h1>🎉 지구를 구했어요!</h1><p>정말 멋져요! 자동차를 타고 쓰레기를 모아 누적 <b>10,000점</b>을 달성했어요.<br>쓰레기가 사라지고 숲과 강이 되살아난 깨끗한 자연환경을 만나 보세요!</p><p>최종 누적 점수 <b>'+total.toLocaleString()+'점</b></p><button class="btn" id="again">다시 플레이하기</button> <button class="btn" id="reset" style="background:#d5e9df">점수 초기화</button></div>';overlay.style.display='grid';document.getElementById('again').onclick=()=>{run=0;items=[];for(let i=0;i<18;i++)spawnItem();car={x:450,y:280,a:-Math.PI/2};startGame()};document.getElementById('reset').onclick=()=>{total=0;run=0;localStorage.setItem('ecoDriveTotal','0');hud();location.reload()}}
-function startGame(){overlay.style.display='none';active=true;ended=false;last=performance.now();hud();requestAnimationFrame(loop)}
-function playMusic(){const p=document.getElementById('musicPlayer');if(!p.src)p.src='https://www.youtube-nocookie.com/embed/OQ6lPFbyTdw?autoplay=1&loop=1&playlist=OQ6lPFbyTdw&playsinline=1';}document.getElementById('start').onclick=()=>{playMusic();startGame()};
+function update(dt){const steer=(keys.ArrowLeft||keys.a?-1:0)+(keys.ArrowRight||keys.d?1:0);car.x=Math.max(-.88,Math.min(.88,car.x+steer*dt*.0025));if(keys.ArrowUp||keys.w)speed=Math.min(.78,speed+dt*.00035);else speed=Math.max(.42,speed-dt*.00008);if(keys.ArrowDown||keys.s)speed=Math.max(.2,speed-dt*.0007);
+roadOffset=(roadOffset+dt*speed*.65)%1100;
+for(const arr of [items,obstacles])for(let i=arr.length-1;i>=0;i--){const o=arr[i];o.z-=dt*speed*.62;if(o.z<42&&o.z>-20&&Math.abs(o.lane-car.x)<.22){if(arr===items){const earned=10+Math.floor(Math.random()*91);run+=earned;total+=earned;localStorage.setItem('ecoDriveTotal',total);hud();arr.splice(i,1);spawnItem();if(total>=goal){finish();return}}else{o.z=-100;speed=Math.max(.2,speed*.55);shake=8}}else if(o.z<-80){arr.splice(i,1);if(arr===items)spawnItem();else spawnObstacle()}}
+if(shake>0)shake=Math.max(0,shake-dt*.04)}
+function loop(t){if(!active)return;let dt=Math.min(40,t-last||16);last=t;update(dt);if(shake){ctx.save();ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);drawWorld(t);ctx.restore()}else drawWorld(t);requestAnimationFrame(loop)}
+function drawCleanNature(){ctx.clearRect(0,0,W,H);const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#78d8f2');sky.addColorStop(1,'#e3f8d7');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff2a6';ctx.beginPath();ctx.arc(735,105,48,0,Math.PI*2);ctx.fill();ctx.fillStyle='#72bd70';ctx.beginPath();ctx.moveTo(0,330);ctx.quadraticCurveTo(170,145,350,330);ctx.quadraticCurveTo(560,120,760,315);ctx.quadraticCurveTo(840,240,900,300);ctx.lineTo(900,560);ctx.lineTo(0,560);ctx.fill();ctx.fillStyle='#399b68';ctx.beginPath();ctx.moveTo(0,390);ctx.quadraticCurveTo(210,260,420,390);ctx.quadraticCurveTo(650,500,900,340);ctx.lineTo(900,560);ctx.lineTo(0,560);ctx.fill();ctx.fillStyle='#65cde0';ctx.beginPath();ctx.moveTo(0,470);ctx.quadraticCurveTo(210,390,390,470);ctx.quadraticCurveTo(600,560,900,430);ctx.lineTo(900,560);ctx.lineTo(0,560);ctx.fill();for(let x=55;x<900;x+=115){let y=330+(x%3)*22;ctx.fillStyle='#79553a';ctx.fillRect(x-7,y,14,55);ctx.fillStyle='#23834d';ctx.beginPath();ctx.arc(x,y-8,31,0,Math.PI*2);ctx.fill();ctx.fillStyle='#48a95c';ctx.beginPath();ctx.arc(x-13,y-20,17,0,Math.PI*2);ctx.fill()}ctx.fillStyle='#ffffffcc';ctx.font='bold 28px sans-serif';ctx.textAlign='center';ctx.fillText('A CLEANER, GREENER EARTH!',450,48)}
+function finish(){active=false;drawCleanNature();overlay.innerHTML='<div class="panel"><h1>🎉 지구를 구했어요!</h1><p>정말 멋져요! 자동차를 타고 쓰레기를 모아 누적 <b>10,000점</b>을 달성했어요.<br>쓰레기가 사라지고 숲과 강이 되살아난 깨끗한 자연환경을 만나 보세요!</p><p>최종 누적 점수 <b>'+total.toLocaleString()+'점</b></p><button class="btn" id="again">다시 플레이하기</button> <button class="btn" id="reset" style="background:#d5e9df">점수 초기화</button></div>';overlay.style.display='grid';document.getElementById('again').onclick=()=>{run=0;car.x=0;items=[];obstacles=[];for(let i=0;i<12;i++)spawnItem();for(let i=0;i<7;i++)spawnObstacle();startGame()};document.getElementById('reset').onclick=()=>{total=0;run=0;localStorage.setItem('ecoDriveTotal','0');hud();location.reload()}}
+function startGame(){overlay.style.display='none';active=true;last=performance.now();hud();requestAnimationFrame(loop)}
+function playMusic(){const p=document.getElementById('musicPlayer');if(!p.src)p.src='https://www.youtube-nocookie.com/embed/OQ6lPFbyTdw?autoplay=1&loop=1&playlist=OQ6lPFbyTdw&playsinline=1'}
+document.getElementById('start').onclick=()=>{playMusic();startGame()};
 window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key]=true});
 window.addEventListener('keyup',e=>keys[e.key]=false);
-document.querySelectorAll('[data-dir]').forEach(b=>{let d=b.dataset.dir,map={up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight'},k=map[d];b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+document.querySelectorAll('[data-dir]').forEach(b=>{const map={up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight'},k=map[b.dataset.dir];b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
 hud();drawWorld(0);
 </script></body></html>
