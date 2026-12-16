@@ -18,7 +18,7 @@
 <script>
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
 const W=900,H=560,goal=10000;
-let car={x:450,y:280,a:-Math.PI/2},items=[],run=0,total=Number(localStorage.getItem('ecoDriveTotal')||0),keys={},active=false,ended=false,last=0,spawn=0;
+let car={x:450,y:280,a:-Math.PI/2},items=[],obstacles=[{x:130,y:125,r:25,type:'🪨'},{x:270,y:470,r:24,type:'🛢️'},{x:650,y:105,r:25,type:'🪵'},{x:760,y:300,r:26,type:'🚧'},{x:620,y:455,r:24,type:'🪨'},{x:185,y:355,r:24,type:'🚧'},{x:790,y:490,r:25,type:'🪵'},{x:95,y:220,r:22,type:'🛢️'}],run=0,total=Number(localStorage.getItem('ecoDriveTotal')||0),keys={},active=false,ended=false,last=0,spawn=0;
 const scoreEl=document.getElementById('runScore'),totalEl=document.getElementById('totalScore'),leftEl=document.getElementById('left'),bar=document.getElementById('bar'),overlay=document.getElementById('overlay');
 function hud(){scoreEl.textContent=run.toLocaleString();totalEl.textContent=total.toLocaleString();leftEl.textContent=Math.max(0,goal-total).toLocaleString();bar.style.width=Math.min(100,total/goal*100)+'%'}
 function spawnItem(){const pad=35;items.push({x:pad+Math.random()*(W-pad*2),y:pad+Math.random()*(H-pad*2),type:['🧴','🥫','📄','🥡','🧃'][Math.floor(Math.random()*5)],bob:Math.random()*6.28})}
@@ -27,10 +27,12 @@ function drawWorld(t){ctx.fillStyle='#214c3d';ctx.fillRect(0,0,W,H);
 ctx.fillStyle='#2b3435';ctx.fillRect(0,165,W,230);ctx.fillRect(350,0,200,H);
 ctx.strokeStyle='#e6d99a';ctx.lineWidth=4;ctx.setLineDash([24,20]);ctx.beginPath();ctx.moveTo(0,280);ctx.lineTo(W,280);ctx.moveTo(450,0);ctx.lineTo(450,H);ctx.stroke();ctx.setLineDash([]);
 ctx.fillStyle='#4f7652';for(let x=18;x<W;x+=70)for(let y=18;y<H;y+=70){if((x>320&&x<580)||(y>140&&y<420))continue;ctx.beginPath();ctx.arc(x,y,13,0,Math.PI*2);ctx.fill();ctx.fillStyle='#83b66b';ctx.beginPath();ctx.arc(x-4,y-5,7,0,Math.PI*2);ctx.fill();ctx.fillStyle='#4f7652'}
+obstacles.forEach(o=>{ctx.save();ctx.translate(o.x,o.y);ctx.fillStyle='#10231e88';ctx.beginPath();ctx.ellipse(3,8,o.r+5,o.r*.7,0,0,Math.PI*2);ctx.fill();ctx.font='36px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(o.type,0,0);ctx.restore()});
 items.forEach(it=>{ctx.save();ctx.translate(it.x,it.y+Math.sin(t/250+it.bob)*4);ctx.fillStyle='#fff5a6';ctx.beginPath();ctx.arc(0,0,17,0,Math.PI*2);ctx.fill();ctx.font='24px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(it.type,0,0);ctx.restore()});
 ctx.save();ctx.translate(car.x,car.y);ctx.rotate(car.a);ctx.fillStyle='#071b18';ctx.fillRect(-19,-15,42,30);ctx.fillStyle='#6ee6a0';ctx.fillRoundRect?.(-22,-13,44,26,8);if(!ctx.fillRoundRect){ctx.fillStyle='#6ee6a0';ctx.fillRect(-22,-13,44,26)}ctx.fillStyle='#d9fff0';ctx.fillRect(4,-9,10,18);ctx.fillStyle='#244b48';ctx.fillRect(-14,-10,12,20);ctx.fillStyle='#ffe68a';ctx.fillRect(17,-9,5,6);ctx.fillRect(17,4,5,6);ctx.restore();
 ctx.fillStyle='#ffffff99';ctx.font='14px sans-serif';ctx.fillText('ECO CITY  •  CLEAN ROAD CHALLENGE',18,30)}
-function update(dt){const speed=dt*.19,turn=dt*.0032;if(keys.ArrowLeft||keys.a)car.a-=turn;if(keys.ArrowRight||keys.d)car.a+=turn;let dir=0;if(keys.ArrowUp||keys.w)dir=1;if(keys.ArrowDown||keys.s)dir=-.65;if(dir){car.x+=Math.cos(car.a)*speed*dir;car.y+=Math.sin(car.a)*speed*dir}car.x=Math.max(22,Math.min(W-22,car.x));car.y=Math.max(22,Math.min(H-22,car.y));
+function update(dt){const oldX=car.x,oldY=car.y;const speed=dt*.19,turn=dt*.0032;if(keys.ArrowLeft||keys.a)car.a-=turn;if(keys.ArrowRight||keys.d)car.a+=turn;let dir=0;if(keys.ArrowUp||keys.w)dir=1;if(keys.ArrowDown||keys.s)dir=-.65;if(dir){car.x+=Math.cos(car.a)*speed*dir;car.y+=Math.sin(car.a)*speed*dir}car.x=Math.max(22,Math.min(W-22,car.x));car.y=Math.max(22,Math.min(H-22,car.y));
+if(obstacles.some(o=>Math.hypot(car.x-o.x,car.y-o.y)<o.r+19)){car.x=oldX;car.y=oldY;}
 for(let i=items.length-1;i>=0;i--){let it=items[i];if(Math.hypot(car.x-it.x,car.y-it.y)<29){items.splice(i,1);const earned=10+Math.floor(Math.random()*91);run+=earned;total+=earned;localStorage.setItem('ecoDriveTotal',total);spawnItem();hud();if(total>=goal){finish();return}}}}
 function loop(t){if(!active)return;let dt=Math.min(40,t-last||16);last=t;update(dt);drawWorld(t);requestAnimationFrame(loop)}
 function drawCleanNature(){
