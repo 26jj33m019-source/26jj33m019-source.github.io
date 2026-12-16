@@ -11,9 +11,9 @@
 <body><main class="app">
 <div class="top"><div class="brand">🌱 ECO <span>DRIVE</span></div><div class="stats"><div class="stat"><small>이번 주행 점수</small><b id="runScore">0</b></div><div class="stat"><small>누적 점수</small><b id="totalScore">0</b></div></div></div>
 <div style="margin-top:12px;color:#c5e6d7;font-weight:700">엔딩까지 <span id="left">10,000</span>점 남았어요!</div><div class="progress"><div class="bar" id="bar"></div></div>
-<div class="gamebox"><canvas id="game" width="900" height="560"></canvas><div class="overlay" id="overlay"><div class="panel"><h1>🌍 에코 드라이브</h1><p>자동차를 운전하며 도로와 주변의 쓰레기를 주워 보세요!<br>쓰레기를 주울 때마다 점수가 쌓이고, 누적 <b>10,000점</b>을 달성하면 지구를 구한 엔딩을 볼 수 있어요.</p><p>⌨️ 방향키 또는 WASD로 이동<br>모바일은 아래 방향 버튼 사용</p><button class="btn" id="start">운전 시작하기</button></div></div></div>
+<div class="gamebox"><canvas id="game" width="900" height="560"></canvas><div class="overlay" id="overlay"><div class="panel"><h1>🌍 에코 드라이브</h1><p>자동차를 운전하며 도로와 주변의 쓰레기를 주워 보세요!<br>쓰레기를 주울 때마다 10~100점이 랜덤으로 쌓이고, 누적 <b>10,000점</b>을 달성하면 지구를 구한 엔딩을 볼 수 있어요.</p><p>⌨️ 방향키 또는 WASD로 이동<br>모바일은 아래 방향 버튼 사용</p><button class="btn" id="start">운전 시작하기</button></div></div></div>
 <div class="mobile"><button data-dir="up">▲</button></div><div class="mobile"><button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button></div>
-<div class="hint"><span>🚗 자동차를 움직여 반짝이는 쓰레기를 모으세요.</span><span>🧹 쓰레기 1개 = 100점 · 누적 점수는 저장됩니다.</span></div>
+<div class="hint"><span>🚗 자동차를 움직여 반짝이는 쓰레기를 모으세요.</span><span>🧹 쓰레기마다 10~100점 랜덤 획득 · 누적 점수는 저장됩니다.</span></div>
 </main>
 <script>
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
@@ -31,9 +31,22 @@ items.forEach(it=>{ctx.save();ctx.translate(it.x,it.y+Math.sin(t/250+it.bob)*4);
 ctx.save();ctx.translate(car.x,car.y);ctx.rotate(car.a);ctx.fillStyle='#071b18';ctx.fillRect(-19,-15,42,30);ctx.fillStyle='#6ee6a0';ctx.fillRoundRect?.(-22,-13,44,26,8);if(!ctx.fillRoundRect){ctx.fillStyle='#6ee6a0';ctx.fillRect(-22,-13,44,26)}ctx.fillStyle='#d9fff0';ctx.fillRect(4,-9,10,18);ctx.fillStyle='#244b48';ctx.fillRect(-14,-10,12,20);ctx.fillStyle='#ffe68a';ctx.fillRect(17,-9,5,6);ctx.fillRect(17,4,5,6);ctx.restore();
 ctx.fillStyle='#ffffff99';ctx.font='14px sans-serif';ctx.fillText('ECO CITY  •  CLEAN ROAD CHALLENGE',18,30)}
 function update(dt){const speed=dt*.19,turn=dt*.0032;if(keys.ArrowLeft||keys.a)car.a-=turn;if(keys.ArrowRight||keys.d)car.a+=turn;let dir=0;if(keys.ArrowUp||keys.w)dir=1;if(keys.ArrowDown||keys.s)dir=-.65;if(dir){car.x+=Math.cos(car.a)*speed*dir;car.y+=Math.sin(car.a)*speed*dir}car.x=Math.max(22,Math.min(W-22,car.x));car.y=Math.max(22,Math.min(H-22,car.y));
-for(let i=items.length-1;i>=0;i--){let it=items[i];if(Math.hypot(car.x-it.x,car.y-it.y)<29){items.splice(i,1);run+=100;total+=100;localStorage.setItem('ecoDriveTotal',total);spawnItem();hud();if(total>=goal){finish();return}}}}
+for(let i=items.length-1;i>=0;i--){let it=items[i];if(Math.hypot(car.x-it.x,car.y-it.y)<29){items.splice(i,1);const earned=10+Math.floor(Math.random()*91);run+=earned;total+=earned;localStorage.setItem('ecoDriveTotal',total);spawnItem();hud();if(total>=goal){finish();return}}}}
 function loop(t){if(!active)return;let dt=Math.min(40,t-last||16);last=t;update(dt);drawWorld(t);requestAnimationFrame(loop)}
-function finish(){active=false;ended=true;drawWorld(performance.now());overlay.innerHTML='<div class="panel"><h1>🎉 지구를 구했어요!</h1><p>정말 멋져요! 자동차를 타고 쓰레기를 모아 누적 <b>10,000점</b>을 달성했어요.<br>깨끗해진 도시와 함께 에코 드라이브 대성공!</p><p>최종 누적 점수 <b>'+total.toLocaleString()+'점</b></p><button class="btn" id="again">다시 플레이하기</button> <button class="btn" id="reset" style="background:#d5e9df">점수 초기화</button></div>';overlay.style.display='grid';document.getElementById('again').onclick=()=>{run=0;items=[];for(let i=0;i<18;i++)spawnItem();car={x:450,y:280,a:-Math.PI/2};startGame()};document.getElementById('reset').onclick=()=>{total=0;run=0;localStorage.setItem('ecoDriveTotal','0');hud();location.reload()}}
+function drawCleanNature(){
+ctx.clearRect(0,0,W,H);
+// 밝고 깨끗해진 자연환경 엔딩 장면
+const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#78d8f2');sky.addColorStop(1,'#e3f8d7');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ctx.fillStyle='#fff2a6';ctx.beginPath();ctx.arc(735,105,48,0,Math.PI*2);ctx.fill();
+ctx.fillStyle='#72bd70';ctx.beginPath();ctx.moveTo(0,330);ctx.quadraticCurveTo(170,145,350,330);ctx.quadraticCurveTo(560,120,760,315);ctx.quadraticCurveTo(840,240,900,300);ctx.lineTo(900,560);ctx.lineTo(0,560);ctx.fill();
+ctx.fillStyle='#399b68';ctx.beginPath();ctx.moveTo(0,390);ctx.quadraticCurveTo(210,260,420,390);ctx.quadraticCurveTo(650,500,900,340);ctx.lineTo(900,560);ctx.lineTo(0,560);ctx.fill();
+ctx.fillStyle='#65cde0';ctx.beginPath();ctx.moveTo(0,470);ctx.quadraticCurveTo(210,390,390,470);ctx.quadraticCurveTo(600,560,900,430);ctx.lineTo(900,560);ctx.lineTo(0,560);ctx.fill();
+for(let x=55;x<900;x+=115){let y=330+(x%3)*22;ctx.fillStyle='#79553a';ctx.fillRect(x-7,y,14,55);ctx.fillStyle='#23834d';ctx.beginPath();ctx.arc(x,y-8,31,0,Math.PI*2);ctx.fill();ctx.fillStyle='#48a95c';ctx.beginPath();ctx.arc(x-13,y-20,17,0,Math.PI*2);ctx.fill()}
+for(let i=0;i<34;i++){let x=(i*83+23)%900,y=440+(i*37)%105;ctx.fillStyle=i%2?'#fff3a6':'#f8a6c5';ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill()}
+ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.beginPath();ctx.arc(150,115,18,Math.PI,Math.PI*2);ctx.arc(185,115,23,Math.PI,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(300,85,14,Math.PI,Math.PI*2);ctx.arc(327,85,18,Math.PI,Math.PI*2);ctx.stroke();
+ctx.fillStyle='#ffffffcc';ctx.font='bold 28px sans-serif';ctx.textAlign='center';ctx.fillText('A CLEANER, GREENER EARTH!',450,48);
+}
+function finish(){active=false;ended=true;drawCleanNature();overlay.innerHTML='<div class="panel"><h1>🎉 지구를 구했어요!</h1><p>정말 멋져요! 자동차를 타고 쓰레기를 모아 누적 <b>10,000점</b>을 달성했어요.<br>쓰레기가 사라지고 숲과 강이 되살아난 깨끗한 자연환경을 만나 보세요!</p><p>최종 누적 점수 <b>'+total.toLocaleString()+'점</b></p><button class="btn" id="again">다시 플레이하기</button> <button class="btn" id="reset" style="background:#d5e9df">점수 초기화</button></div>';overlay.style.display='grid';document.getElementById('again').onclick=()=>{run=0;items=[];for(let i=0;i<18;i++)spawnItem();car={x:450,y:280,a:-Math.PI/2};startGame()};document.getElementById('reset').onclick=()=>{total=0;run=0;localStorage.setItem('ecoDriveTotal','0');hud();location.reload()}}
 function startGame(){overlay.style.display='none';active=true;ended=false;last=performance.now();hud();requestAnimationFrame(loop)}
 document.getElementById('start').onclick=startGame;
 window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key]=true});
